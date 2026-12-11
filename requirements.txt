@@ -1,0 +1,12 @@
+# Générateur de données (étape 1)
+numpy>=1.26
+pandas>=2.2
+pyarrow>=15
+matplotlib>=3.8
+
+# Partie A : NoSQL (étape 3)
+cassandra-driver>=3.29
+redis>=5.0
+
+# Étapes suivantes (seront ajoutées au fur et à mesure)
+# confluent-kafka, SQLAlchemy, psycopg

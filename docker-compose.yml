@@ -1,0 +1,181 @@
+# SmartGrid Analytics : infrastructure locale (un seul nœud par service).
+# Réglée pour un PC de 16 Go de RAM avec SSD : environ 8 Go au maximum pour l'ensemble.
+#
+#   docker compose up -d                    # services principaux
+#   docker compose --profile outils up -d   # + interfaces web (Kafka UI, pgAdmin)
+#   ./docker/verifier.sh                    # contrôle de santé
+#
+# Les ports ne sont ouverts que sur 127.0.0.1 (accessibles uniquement depuis ce PC).
+
+name: smartgrid
+
+services:
+
+  # ---------------------------------------------------------------- Kafka (KRaft)
+  kafka:
+    image: apache/kafka:4.3.1
+    container_name: sg-kafka
+    hostname: kafka
+    ports:
+      - "127.0.0.1:9092:9092"            # accès depuis les scripts Python du PC
+    environment:
+      CLUSTER_ID: "bCu2aClhVYOLkc5CRvuJoQ"     # UUID encodé en base64 (22 caractères)
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNE://:29092,EXTERNE://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNE://kafka:29092,EXTERNE://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNE:PLAINTEXT,EXTERNE:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNE
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"   # topics créés explicitement (kafka-init)
+      KAFKA_LOG_RETENTION_HOURS: 168             # 7 jours de relecture possible
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx768m"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  # Création des topics (s'exécute une fois puis s'arrête)
+  kafka-init:
+    image: apache/kafka:4.3.1
+    container_name: sg-kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "/scripts/creer_topics.sh"]
+    volumes:
+      - ./docker/kafka/creer_topics.sh:/scripts/creer_topics.sh:ro
+    restart: "no"
+
+  # ---------------------------------------------------------------- Cassandra
+  cassandra:
+    image: cassandra:5.0
+    container_name: sg-cassandra
+    hostname: cassandra
+    ports:
+      - "127.0.0.1:9042:9042"
+    environment:
+      CASSANDRA_CLUSTER_NAME: SmartGrid
+      CASSANDRA_DC: dc1
+      CASSANDRA_RACK: rack1
+      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+      MAX_HEAP_SIZE: 2G                   # à fixer par paire avec HEAP_NEWSIZE
+      HEAP_NEWSIZE: 400M
+    volumes:
+      - cassandra_data:/var/lib/cassandra
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD-SHELL", "cqlsh -e 'DESCRIBE KEYSPACES' > /dev/null 2>&1"]
+      interval: 20s
+      timeout: 15s
+      retries: 15
+      start_period: 90s                   # Cassandra met 1 à 2 minutes à démarrer
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- Redis
+  redis:
+    image: redis:7.4-alpine
+    container_name: sg-redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    command: >
+      redis-server
+      --appendonly yes
+      --appendfsync everysec
+      --maxmemory 384mb
+      --maxmemory-policy noeviction
+    volumes:
+      - redis_data:/data
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- PostgreSQL
+  postgres:
+    image: postgres:16
+    container_name: sg-postgres
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"   # port côté PC (voir .env)
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-smartgrid}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-smartgrid_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-smartgrid}
+      TZ: Africa/Porto-Novo
+      PGTZ: Africa/Porto-Novo
+    # Réglages pour 16 Go de RAM et un SSD
+    command: >
+      postgres
+      -c shared_buffers=1GB
+      -c effective_cache_size=3GB
+      -c work_mem=64MB
+      -c maintenance_work_mem=512MB
+      -c max_wal_size=4GB
+      -c checkpoint_completion_target=0.9
+      -c random_page_cost=1.1
+      -c effective_io_concurrency=200
+      -c max_parallel_workers_per_gather=2
+      -c jit=off
+    shm_size: 1g
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- Outils (optionnels)
+  kafka-ui:
+    image: ghcr.io/kafbat/kafka-ui:latest
+    container_name: sg-kafka-ui
+    profiles: ["outils"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: smartgrid
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    mem_limit: 512m
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: sg-pgadmin
+    profiles: ["outils"]
+    ports:
+      - "127.0.0.1:5050:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@smartgrid.local}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin_dev}
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    mem_limit: 512m
+
+volumes:
+  kafka_data:
+  cassandra_data:
+  redis_data:
+  postgres_data:
+  pgadmin_data:
