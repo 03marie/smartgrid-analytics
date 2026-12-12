@@ -52,7 +52,18 @@ journée » lit alors **une seule partition**, déjà triée par horodatage. La 
 stratégie de compaction *TimeWindowCompactionStrategy*, adaptée aux séries temporelles écrites une
 fois et jamais modifiées.
 
-**[CAPTURE]** Q1 sur un jour avec une coupure : la tension tombe à 0 V pendant la coupure.
+**[CAPTURE]** Q1 pour le ménage CPT-000244 (Akpakpa) le 4 décembre 2025 : une coupure de 17 h 15 à
+20 h 10 fait tomber la tension à 0 V en pleine pointe du soir. La demi-heure de 17 h 00 n'est
+coupée qu'en partie : sa consommation baisse, mais la tension mesurée reste normale. C'est une
+limite du pas de 30 minutes.
+
+**Résultats observés.** Q2 renvoie les 82 compteurs d'Akassato (zone la plus peuplée). Q3 renvoie
+254 coupures dans le Littoral le 9 juillet 2025 : quatre coupures collectives successives
+(Gbégamey, deux à Fidjrossè, Ganhi, Akpakpa), chacune reçue en quelques secondes pour des dizaines
+de compteurs. Q4 (Mairie de Cotonou, mars 2025, 2 compteurs) montre un compteur à **0 kWh du
+10 au 23 mars** : c'est une panne de compteur injectée dans la simulation. Le compteur passe
+ensuite « en maintenance » le 24 mars (SCD2 dans l'entrepôt), puis la consommation reprend. C'est
+exactement le type de cas que la détection d'anomalies doit signaler.
 
 **Q2 : colonnes STATIC.** Le quartier, la commune et la région sont identiques pour tous les
 compteurs d'une zone. Déclarées `STATIC`, ces colonnes sont stockées une seule fois par partition
@@ -77,8 +88,10 @@ tension pour former un incident (durée, gravité, regroupement des coupures sim
 zone en incident collectif). C'est la source de `Fait_Incidents` dans l'entrepôt.
 
 **Contre-exemple.** La requête `SELECT * FROM mesures_par_compteur_jour WHERE id_compteur = '…'`
-est refusée par Cassandra, car la clé de partition est incomplète. Pour y répondre, il faudrait
-parcourir toutes les partitions du cluster. **[CAPTURE]** du message d'erreur.
+est refusée par Cassandra (« Cannot execute this query as it might involve data filtering… use
+ALLOW FILTERING »), car la clé de partition est incomplète. Pour y répondre, il faudrait parcourir
+toutes les partitions du cluster. `ALLOW FILTERING` forcerait ce parcours : acceptable en test,
+jamais en production. **[CAPTURE]** du message d'erreur.
 
 ## A.4 Choix techniques transverses
 
@@ -124,8 +137,18 @@ au lieu d'effacer silencieusement un état utile.
 **Reconstruction depuis l'historique.** Le script `reconstruire_redis.py` recalcule l'état complet
 à un instant donné en lisant uniquement des partitions Cassandra : la journée de chaque compteur, les
 incidents des zones et les événements des dernières 24 heures. Exemple à l'instant le plus chargé du
-second semestre 2025 (6 août 2025, 12 h 30) : 176 incidents actifs dans 3 zones et 28 alertes
-actives. **[CAPTURE]**
+second semestre 2025 (6 août 2025, 12 h 30), reconstruit en 8,6 secondes :
+- 180 compteurs coupés, 1 784 alimentés, 26 silencieux et 10 résiliés ;
+- 176 incidents actifs dans 3 zones : Fidjrossè (70), Akassato (65) et Ouando (41) ;
+- 28 alertes de surconsommation encore actives, chacune avec son TTL restant ;
+- le top 10 des consommateurs du jour, mené par deux sites industriels (677 et 648 kWh à midi).
+
+L'ensemble occupe **2,2 Mo** de mémoire Redis, pour une limite fixée à 384 Mo. **[CAPTURE]**
+
+Une première tentative a échoué avec « Coordinator node overloaded » : le script envoyait
+2 000 lectures simultanées au nœud unique. Il limite désormais le nombre de lectures en vol
+(32 à la fois) et rejoue une lecture en cas de surcharge passagère. Côté client comme côté
+serveur, le débit doit rester adapté à la capacité du cluster.
 
 Cette reconstruction met en évidence une limite intéressante. Avec une mesure toutes les 30 minutes,
 une coupure qui commence en cours de demi-heure n'apparaît pas encore dans la tension mesurée. C'est

@@ -144,6 +144,28 @@ CREATE TABLE IF NOT EXISTS smartgrid.incidents_par_zone (
   AND comment = 'Incidents par zone et par mois';
 
 -- -----------------------------------------------------------------------------
+-- Alertes (circuit temps réel) : trace durable, Redis ne garde que les alertes actives
+-- Partition jour : quelques dizaines à quelques centaines d'alertes par jour.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS smartgrid.alertes_par_jour (
+    jour                  date,
+    horodatage_detection  timestamp,
+    id_alerte             uuid,
+    type_alerte           text,           -- SURCONSOMMATION, COUPURE_COLLECTIVE, COMPTEUR_SILENCIEUX, CHUTE_ANORMALE
+    gravite               text,
+    id_compteur           text,
+    id_zone               int,
+    message               text,
+    statut                text,           -- ENVOYEE, ACQUITTEE
+    canaux                list<text>,
+    envoyee_le            timestamp,      -- heure réelle de l'envoi
+    acquittee_le          timestamp,
+    acquittee_par         text,
+    PRIMARY KEY ((jour), horodatage_detection, id_alerte)
+) WITH CLUSTERING ORDER BY (horodatage_detection DESC, id_alerte ASC)
+  AND comment = 'Historique des alertes';
+
+-- -----------------------------------------------------------------------------
 -- Journal de chargement (reprise sans double traitement)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS smartgrid.journal_chargement (

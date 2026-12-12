@@ -20,14 +20,46 @@ Clés Redis (préfixe sg: pour ne jamais toucher à d'autres données) :
 """
 import argparse
 import time
-from collections import Counter
-from datetime import datetime, timedelta
+from collections import Counter, deque
+from datetime import datetime, timedelta, timezone
 
 from .connexions import client_redis, session_cassandra
 
 DELAI_SILENCE = timedelta(hours=2)        # hypothèse projet : 4 demi-heures sans message
 TTL_ALERTE = timedelta(hours=24)
 TTL_TOP = 2 * 24 * 3600
+
+
+def lire_par_paquets(session, requete, liste_params, concurrence=32, reprises_max=5):
+    """Lectures avec au plus `concurrence` requêtes en vol, résultats dans l'ordre.
+    Envoyer 2 000 lectures d'un coup sature un nœud Cassandra unique (« Coordinator node
+    overloaded ») : on limite donc le nombre de requêtes simultanées, et on rejoue
+    une lecture en cas de surcharge passagère."""
+    from cassandra.cluster import NoHostAvailable
+    from cassandra import OperationTimedOut, ReadTimeout
+    resultats = [None] * len(liste_params)
+    fenetre = deque()
+
+    def soumettre(i, essai):
+        fenetre.append((i, essai, session.execute_async(requete, liste_params[i])))
+
+    def recuperer():
+        i, essai, fut = fenetre.popleft()
+        try:
+            resultats[i] = list(fut.result())
+        except (NoHostAvailable, OperationTimedOut, ReadTimeout):
+            if essai >= reprises_max:
+                raise
+            time.sleep(min(2 ** essai, 20))
+            soumettre(i, essai + 1)
+
+    for i in range(len(liste_params)):
+        while len(fenetre) >= concurrence:
+            recuperer()
+        soumettre(i, 0)
+    while fenetre:
+        recuperer()
+    return resultats
 
 
 def mois_de(d: datetime):
@@ -61,18 +93,19 @@ def main(argv=None):
 
     q_jour = cs.prepare("SELECT horodatage, kwh, tension FROM mesures_par_compteur_jour "
                         "WHERE id_compteur = ? AND jour = ? AND horodatage <= ?")
-    futurs = [(c, cs.execute_async(q_jour, (c.id_compteur, T.date(), T))) for c in compteurs]
+    # Seules les demi-heures TERMINÉES à l'instant T sont connues (la mesure de 12 h 00 arrive à 12 h 30)
+    T_mesure = T - timedelta(minutes=30)
+    journees = lire_par_paquets(cs, q_jour, [(c.id_compteur, T_mesure.date(), T_mesure) for c in compteurs])
     pipe = r.pipeline(transaction=False)
     etats = Counter()
     top = {}
     etat_cpt = {}
-    for c, f in futurs:
-        rows = list(f.result())
+    for c, rows in zip(compteurs, journees):
         seuil = c.puissance_souscrite_kva * 0.5 * 1.5          # au-delà : valeur physiquement impossible
         valides = [x for x in rows if x.kwh is not None and 0 <= x.kwh <= seuil]
         if c.statut == "RESILIE":
             etat = "RESILIE"
-        elif not rows or T - rows[-1].horodatage > DELAI_SILENCE:
+        elif not rows or T_mesure - rows[-1].horodatage > DELAI_SILENCE:
             etat = "SILENCIEUX"
         elif rows[-1].tension == 0:
             etat = "COUPE"
@@ -84,10 +117,11 @@ def main(argv=None):
         if rows:
             d = rows[-1]
             h.update(derniere_mesure=d.horodatage.isoformat(sep=" "), kwh=d.kwh, tension=d.tension)
+            pipe.zadd("sg:dernier_contact", {c.id_compteur: d.horodatage.replace(tzinfo=timezone.utc).timestamp()})
         pipe.hset(f"sg:compteur:{c.id_compteur}", mapping=h)
         if valides:
             top[c.id_compteur] = round(sum(x.kwh for x in valides), 3)
-    cle_top = f"sg:top:conso:{T.date()}"
+    cle_top = f"sg:top:conso:{T_mesure.date()}"
     if top:
         pipe.zadd(cle_top, top)
         pipe.expire(cle_top, TTL_TOP)
@@ -116,9 +150,12 @@ def main(argv=None):
     par_zone = Counter(i.id_zone for i in actifs)
     for i in actifs:
         pipe.sadd("sg:incidents:actifs", str(i.id_incident))
+        pipe.hset(f"sg:compteur:{i.id_compteur}", "incident", str(i.id_incident))
+        pipe.set(f"sg:groupe:{i.id_groupe}:nb", i.nb_compteurs_groupe, ex=2 * 24 * 3600)
         pipe.hset(f"sg:incident:{i.id_incident}", mapping={
             "id_compteur": i.id_compteur, "id_zone": i.id_zone, "date_debut": i.date_debut.isoformat(sep=" "),
-            "niveau_gravite": i.niveau_gravite, "type_incident": i.type_incident, "id_groupe": str(i.id_groupe)})
+            "niveau_gravite": i.niveau_gravite, "type_incident": i.type_incident, "id_groupe": str(i.id_groupe),
+            "id_evenement_coupure": str(i.id_evenement_coupure)})
         # L'événement COUPURE fait foi : la mesure demi-horaire peut encore montrer
         # une tension normale si la coupure a commencé en cours de demi-heure.
         pipe.hset(f"sg:compteur:{i.id_compteur}", "etat", "COUPE")
@@ -133,16 +170,41 @@ def main(argv=None):
     print(f"Incidents actifs : {len(actifs)} dans {len(par_zone)} zone(s) ; "
           f"{a_cloturer} incident(s) sans retour de tension mais compteur réalimenté (à clôturer)")
 
+    # 2 bis) Consommation de référence (moyenne des 28 jours précédant T, table Q4), utilisée par la
+    #        règle « chute anormale » du moteur temps réel
+    q_q4 = cs.prepare("SELECT jour, id_compteur, kwh_total, nb_mesures FROM conso_journaliere_client "
+                      "WHERE id_client = ? AND mois = ?")
+    client_de = {row.id_compteur: row.id_client for z in zones for row in cs.execute(
+        "SELECT id_compteur, id_client FROM compteurs_par_zone WHERE id_zone = %s", (z,))}
+    debut_ref = T.date() - timedelta(days=28)
+    mois_ref = sorted({(debut_ref + timedelta(days=k)).strftime("%Y-%m") for k in range(29)})
+    cles_q4 = [(cl, m) for cl in sorted(set(client_de.values())) for m in mois_ref]
+    sommes = {}
+    for lignes in lire_par_paquets(cs, q_q4, cles_q4):
+        for x in lignes:
+            j = x.jour.date()
+            if debut_ref <= j < T.date() and x.nb_mesures >= 40:
+                sommes.setdefault(x.id_compteur, {}).setdefault(j.weekday() >= 5, []).append(x.kwh_total)
+    pipe = r.pipeline(transaction=False)
+    for cpt, par_type in sommes.items():
+        # Référence = la plus basse des moyennes « jours ouvrés » / « week-end » : une administration
+        # consomme 4 fois moins le dimanche, ce qui ne doit pas déclencher d'alerte de chute.
+        ref = min(sum(v) / len(v) for v in par_type.values())
+        pipe.hset(f"sg:compteur:{cpt}", "conso_ref_jour", round(ref, 3))
+    pipe.execute()
+    print(f"Consommation de référence calculée pour {len(sommes)} compteurs (28 jours avant T)")
+
     # 3) Alertes de surconsommation des dernières 24 h (TTL = temps restant)
     q_ev = cs.prepare("SELECT horodatage_production, id_evenement, type_evenement, valeur "
                       "FROM evenements_par_compteur WHERE id_compteur = ? AND mois = ? AND horodatage_production > ?")
     depuis = T - TTL_ALERTE
-    futurs = [(c, m, cs.execute_async(q_ev, (c.id_compteur, m, depuis)))
-              for c in compteurs for m in sorted(set(mois_de(T)[:1] + [depuis.strftime("%Y-%m")]))]
+    mois_alertes = sorted(set(mois_de(T)[:1] + [depuis.strftime("%Y-%m")]))
+    couples = [(c, m) for c in compteurs for m in mois_alertes]
+    lus = lire_par_paquets(cs, q_ev, [(c.id_compteur, m, depuis) for c, m in couples])
     pipe = r.pipeline(transaction=False)
     n_alertes = 0
-    for c, m, f in futurs:
-        for e in f.result():
+    for (c, m), evts in zip(couples, lus):
+        for e in evts:
             if e.type_evenement != "ALERTE_SURCONSO" or e.horodatage_production > T:
                 continue
             reste = int((e.horodatage_production + TTL_ALERTE - T).total_seconds())
@@ -150,9 +212,13 @@ def main(argv=None):
                 continue
             cle = f"sg:alerte:{e.id_evenement}"
             ratio = e.valeur / (c.puissance_souscrite_kva * 0.5 * 0.9)
-            pipe.hset(cle, mapping={"id_compteur": c.id_compteur, "type": e.type_evenement, "kwh": e.valeur,
-                                    "horodatage": e.horodatage_production.isoformat(sep=" "),
-                                    "gravite": "ELEVEE" if ratio >= 1.4 else "MOYENNE"})
+            # Même format que les alertes créées par le service d'alertes (temps réel)
+            pipe.hset(cle, mapping={"id_alerte": str(e.id_evenement), "type_alerte": "SURCONSOMMATION",
+                                    "id_compteur": c.id_compteur, "id_zone": c.id_zone, "kwh": e.valeur,
+                                    "horodatage_detection": e.horodatage_production.isoformat(),
+                                    "gravite": "ELEVEE" if ratio >= 1.4 else "MOYENNE", "statut": "RECONSTRUITE",
+                                    "message": f"{e.valeur:.2f} kWh en 30 min, soit {ratio:.0%} du seuil "
+                                               f"de la puissance souscrite"})
             pipe.expire(cle, reste)
             pipe.zadd("sg:alertes:actives", {cle: time.time() + reste})
             n_alertes += 1

@@ -23,7 +23,8 @@ USE smartgrid;
 PAGING OFF;
 
 -- Q1 : courbe de charge de {q1_cpt} le {q1_jour} ({q1_quartier})
---      Ce jour-là, une coupure à {q1_heure} : la tension tombe à 0 V.
+--      Ce jour-là, une coupure commence à {q1_heure} : la tension tombe à 0 V
+--      pendant la pointe du soir (la demi-heure du début n'est coupée qu'en partie).
 --      Une seule partition lue : (id_compteur, jour).
 SELECT horodatage, kwh, tension
 FROM mesures_par_compteur_jour
@@ -67,9 +68,10 @@ SELECT date_debut, id_compteur, duree_min, statut, type_incident, niveau_gravite
 FROM incidents_par_zone
 WHERE id_zone = {q1_zone} AND mois = '{q1_mois}' LIMIT 15;
 
--- CONTRE-EXEMPLE (à montrer dans le rapport) : Cassandra REFUSE cette requête,
--- car la clé de partition est incomplète (il manque le jour). Il faudrait parcourir
--- toutes les partitions du cluster : c'est justement ce que le modèle évite.
+-- CONTRE-EXEMPLE (à montrer dans le rapport) : Cassandra REFUSE cette requête
+-- (erreur « ALLOW FILTERING ») car la clé de partition est incomplète : il manque le jour.
+-- Il faudrait parcourir toutes les partitions du cluster, ce que le modèle évite justement.
+-- L'erreur affichée à la fin de l'exécution est donc ATTENDUE.
 SELECT * FROM mesures_par_compteur_jour WHERE id_compteur = '{q1_cpt}';
 """
 
@@ -89,8 +91,15 @@ def main(argv=None):
                                                     on="id_compteur")
     coup = coup[coup.horodatage_production.dt.year == coup.horodatage_production.dt.year.max()]
 
-    # Q1 : une coupure en fin d'après-midi, à Cotonou, en 2025
-    c1 = coup[(coup.nom_region == "Littoral") & coup.horodatage_production.dt.hour.between(16, 19)].iloc[0]
+    # Q1 : un ménage de Cotonou coupé 2 à 3 h pendant la pointe du soir (tension à 0 visible)
+    inc, _ = construire_incidents(ev, dict(zip(cpt.id_compteur, cpt.id_zone)))
+    seg = pd.read_csv(ref / "clients.csv").merge(pd.read_csv(ref / "types_client.csv"), on="id_type_client")
+    menages = set(cpt[cpt.id_client.isin(seg[seg.code_segment == "MENAGE"].id_client)].id_compteur)
+    i1 = inc[(inc.statut == "CLOS") & inc.duree_min.between(120, 200) & inc.date_debut.dt.hour.between(17, 18)
+             & (inc.date_debut.dt.year == 2025) & inc.id_compteur.isin(menages)
+             & inc.id_zone.isin(zones[zones.nom_region == "Littoral"].id_zone)].iloc[0]
+    c1 = pd.Series({"id_compteur": i1.id_compteur, "horodatage_production": i1.date_debut,
+                    "quartier": zones.set_index("id_zone").quartier[i1.id_zone], "id_zone": i1.id_zone})
     # Q2 : la zone qui compte le plus de compteurs
     z2 = cpt.groupby("id_zone").size().idxmax()
     zr = zones.set_index("id_zone").loc[z2]
@@ -109,7 +118,6 @@ def main(argv=None):
         q4_client=cl, q4_nom=clients.set_index("id_client").nom_client[cl], q4_nb=int(multi[cl]), q4_mois="2025-03",
     )
     # Instant conseillé pour la démonstration Redis : le plus d'incidents en cours (2nd semestre 2025)
-    inc, _ = construire_incidents(ev, dict(zip(cpt.id_compteur, cpt.id_zone)))
     inc = inc.dropna(subset=["date_fin"])
     grille = pd.date_range("2025-07-01", "2025-12-31 23:30", freq="30min")
     deb = inc.date_debut.sort_values().to_numpy()

@@ -33,7 +33,7 @@ def executer_schema(session):
     for instr in [s.strip() for s in texte.split(";") if s.strip()]:
         session.execute(instr)
     session.set_keyspace("smartgrid")
-    print("Schéma prêt : keyspace smartgrid et 7 tables.")
+    print("Schéma prêt : keyspace smartgrid et 8 tables.")
 
 
 def en_ms(serie: pd.Series) -> list:
@@ -226,6 +226,8 @@ def main(argv=None):
     g.add_argument("--schema", action="store_true", help="créer seulement le keyspace et les tables")
     g.add_argument("--mois", nargs="+", help="mois de mesures à charger, ex. 2025-01 2025-02")
     g.add_argument("--tout", action="store_true", help="charger tous les mois disponibles")
+    g.add_argument("--evenements", action="store_true",
+                   help="recalculer seulement les événements et les incidents (référence batch)")
     ap.add_argument("--donnees", type=Path, default=RACINE / "data")
     ap.add_argument("--forcer", action="store_true", help="recharger même ce qui est déjà marqué TERMINE")
     ap.add_argument("--concurrence", type=int, default=CONCURRENCE, help="requêtes simultanées (défaut 32)")
@@ -243,6 +245,12 @@ def main(argv=None):
         d = datetime.now()
         charger_compteurs(session, cpt)
         journal(session, "referentiels", "compteurs.csv", "TERMINE", len(cpt), d)
+    if a.evenements:
+        d = datetime.now()
+        charger_evenements(session, a.donnees, cpt)
+        journal(session, "evenements", "tous", "TERMINE", 0, d)
+        session.cluster.shutdown()
+        return
     if a.forcer or not deja_charge(session, "evenements", "tous"):
         d = datetime.now()
         charger_evenements(session, a.donnees, cpt)

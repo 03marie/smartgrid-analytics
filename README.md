@@ -18,11 +18,13 @@ Porto-Novo et Parakou, avec une mesure toutes les 30 minutes de **juillet 2024 �
 |---|---|---|
 | 1. Générateur de données | `generateur/` | ✅ fait |
 | 2. Infrastructure Docker (Kafka, Cassandra, Redis, PostgreSQL) | `docker-compose.yml`, `docker/` | ✅ fait |
-| 3. Partie A : modèle Cassandra, chargement, Redis | `nosql/` | ✅ fait (à exécuter) |
-| 4. Circuit temps réel : simulateur, consommateur, alertes | `kafka/` | à venir |
-| 5. Partie B : entrepôt PostgreSQL (DDL, SCD2, partitions) | `sql/` | à venir |
-| 6. Partie C : ETL incrémental et contrôle qualité | `etl/` | à venir |
-| 7. Partie D : OLAP, KPI, Power BI, note de synthèse | `sql/`, `powerbi/`, `docs/` | à venir |
+| 3. Partie A : modèle Cassandra, chargement, Redis | `nosql/` | ✅ fait |
+| 4. Circuit temps réel : simulateur, moteur de règles, historisation, alertes | `temps_reel/` | ✅ fait |
+| 5. Partie B : entrepôt PostgreSQL (DDL, SCD2, partitions) | `sql/entrepot/`, `docs/modele/` | ✅ fait |
+| 6. Partie C : ETL incrémental et contrôle qualité | `etl/`, `sql/etl/` | ✅ fait |
+| 7. Partie D : besoins, KPI, OLAP, datamarts | `sql/decisionnel/` | ✅ fait |
+| 8. Power BI : kit, mesures DAX, thème, maquettes | `powerbi/` | ✅ prêt (à construire sous Windows) |
+| 9. Note de synthèse, rapport final | `docs/` | à venir |
 
 ## Démarrage rapide (Linux)
 
@@ -61,7 +63,64 @@ make redis-demo             # démonstration commentée des structures Redis
 
 Détails et justifications : [`docs/rapport/partie_A_nosql.md`](docs/rapport/partie_A_nosql.md).
 
+## Circuit temps réel (Kafka)
+
+```bash
+make temps-reel             # rejoue le 6 août 2025 (6 h -> 18 h) en environ 2 minutes
+make temps-reel-panne       # scénario « chute anormale » (panne d'un compteur, mars 2025)
+make alertes-lister         # alertes actives
+make alertes-acquitter ID=<id_alerte> PAR="Nom"
+make outils                 # Kafka UI sur http://localhost:8080 pour voir les messages
+```
+
+Journaux : `data/logs/`. Bilan chiffré : `data/logs/bilan_temps_reel.json`.
+Détails : [`docs/rapport/circuit_temps_reel.md`](docs/rapport/circuit_temps_reel.md).
+
 Les données sont écrites dans `data/`, qui est exclu de Git. Grâce à la graine fixe
 (`--graine 42`), chaque membre du groupe régénère exactement les mêmes données.
 
 Voir [`generateur/README.md`](generateur/README.md) pour le détail des fichiers produits.
+
+## Partie B : entrepôt PostgreSQL
+
+```bash
+make entrepot-creer         # schéma dw : 9 dimensions, 2 faits (consommation partitionnée par mois)
+make entrepot-scd2-demo     # démonstration du SCD type 2 (statut compteur, tarif)
+make entrepot-doc           # dictionnaire de données + schéma (docs/modele/)
+make psql                   # terminal SQL
+```
+
+Schéma du modèle : [`docs/modele/modele_entrepot.png`](docs/modele/modele_entrepot.png) ·
+dictionnaire : [`docs/modele/dictionnaire_donnees.md`](docs/modele/dictionnaire_donnees.md) ·
+justifications : [`docs/rapport/partie_B_entrepot.md`](docs/rapport/partie_B_entrepot.md).
+
+## Partie C : ETL
+
+```bash
+make etl                    # incrémental : charge les mois pas encore chargés (≈ 1 h la première fois)
+make etl-mois MOIS=2025-03  # recharge un mois précis (sans doublon)
+make etl-rapport            # rapport qualité : docs/qualite/rapport_qualite.md
+```
+
+Journal des lots : table `etl.etl_log` ; contrôles : `etl.controle_qualite`.
+Justifications : [`docs/rapport/partie_C_etl.md`](docs/rapport/partie_C_etl.md).
+
+## Partie D : décisionnel
+
+```bash
+make datamarts              # vues matérialisées du schéma mart (≈ 2 min)
+make olap                   # 6 requêtes OLAP (ROLLUP, CUBE, CORR, RANK, anomalies, EXPLAIN ANALYZE)
+make kpi                    # KPI mensuels
+make evaluer-detection      # précision / rappel de la détection d'anomalies
+```
+
+Besoins, fiches KPI et lecture des résultats : [`docs/rapport/partie_D_decisionnel.md`](docs/rapport/partie_D_decisionnel.md).
+
+## Power BI (sous Windows)
+
+```bash
+make export-powerbi         # sous Linux : data/export/kit_powerbi.zip (≈ 50 Mo)
+```
+Puis suivre [`powerbi/GUIDE_POWERBI.md`](powerbi/GUIDE_POWERBI.md) : restauration PostgreSQL,
+modèle, mesures DAX ([`powerbi/mesures_dax.md`](powerbi/mesures_dax.md)), thème et maquettes
+des 3 tableaux de bord ([`powerbi/maquettes/`](powerbi/maquettes/)).

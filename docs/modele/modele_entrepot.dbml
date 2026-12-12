@@ -1,0 +1,166 @@
+// Modèle de l'entrepôt SmartGrid Analytics : coller ce texte sur https://dbdiagram.io
+
+Table dw.fait_consommation [note: 'Snapshot périodique : consommation d un compteur par demi-heure (partitionné par mois)'] {
+  id_date integer [pk]
+  id_temps smallint [pk]
+  id_compteur integer [pk]
+  id_client integer [not null]
+  id_zone smallint [not null]
+  id_tarif integer [not null]
+  id_meteo integer
+  horodatage timestamp [not null]
+  kwh numeric(10,3) [not null]
+  montant_estime numeric(12,2) [not null]
+  est_heure_pleine boolean [not null]
+  tension_v numeric(5,1)
+  qualite varchar(10) [not null]
+  id_lot integer
+}
+
+Table dw.fait_incidents [note: 'Fait transactionnel : une coupure subie par un compteur'] {
+  id_incident uuid [pk]
+  id_date_debut integer [not null]
+  id_temps_debut smallint [not null]
+  id_compteur integer [not null]
+  id_client integer [not null]
+  id_zone smallint [not null]
+  id_meteo integer
+  date_debut timestamp [not null]
+  date_fin timestamp
+  duree_minutes numeric(8,2)
+  nb_clients_impactes smallint [not null]
+  statut varchar(16) [not null]
+  duree_estimee boolean [not null]
+  type_incident varchar(20) [not null]
+  niveau_gravite varchar(7) [not null]
+  id_groupe uuid [not null]
+  nb_compteurs_groupe smallint [not null]
+  id_lot integer
+}
+
+Table dw.dim_date [note: 'Calendrier (généré par script) ; à marquer comme table de dates dans Power BI'] {
+  id_date integer [pk]
+  date date [not null]
+  jour smallint [not null]
+  jour_semaine smallint [not null]
+  nom_jour varchar(10) [not null]
+  semaine smallint [not null]
+  annee_semaine varchar(8) [not null]
+  debut_semaine date [not null]
+  mois smallint [not null]
+  nom_mois varchar(10) [not null]
+  annee_mois varchar(7) [not null]
+  trimestre smallint [not null]
+  libelle_trimestre varchar(7) [not null]
+  annee smallint [not null]
+  est_jour_ouvre boolean [not null]
+  est_ferie boolean [not null]
+  libelle_ferie varchar(60)
+  saison_sud varchar(30) [not null]
+}
+
+Table dw.dim_temps [note: 'Demi-heure de la journée (48 lignes, générées par script)'] {
+  id_temps smallint [pk]
+  heure_debut time [not null]
+  heure smallint [not null]
+  minute smallint [not null]
+  libelle varchar(13) [not null]
+  tranche varchar(20) [not null]
+  ordre_tranche smallint [not null]
+  est_heure_pleine boolean [not null]
+  est_pointe boolean [not null]
+}
+
+Table dw.dim_compteur [note: 'Compteur intelligent ; SCD type 2 sur le statut (une ligne par version)'] {
+  id_compteur integer [pk]
+  code_compteur varchar(12) [not null]
+  id_client integer [not null]
+  modele varchar(20) [not null]
+  type_raccordement varchar(4) [not null]
+  puissance_souscrite_kva smallint [not null]
+  date_pose date [not null]
+  statut varchar(15) [not null]
+  date_debut date [not null]
+  date_fin date [not null]
+  est_courant boolean [not null]
+}
+
+Table dw.dim_client [note: 'Client (titulaire du contrat) ; flocon vers dim_type_client'] {
+  id_client integer [pk]
+  code_client varchar(12) [not null]
+  nom_client varchar(80) [not null]
+  id_type_client smallint [not null]
+  id_zone_adresse smallint [not null]
+  date_souscription date
+}
+
+Table dw.dim_type_client [note: 'Segment de clientèle'] {
+  id_type_client smallint [pk]
+  code_segment varchar(15) [not null]
+  libelle_segment varchar(40) [not null]
+  niveau_tension varchar(2) [not null]
+}
+
+Table dw.dim_zone [note: 'Zone de distribution (quartier) ; flocon vers dim_region'] {
+  id_zone smallint [pk]
+  code_zone varchar(5) [not null]
+  quartier varchar(40) [not null]
+  commune varchar(40) [not null]
+  type_zone varchar(20) [not null]
+  latitude numeric(8,5)
+  longitude numeric(8,5)
+  id_region smallint [not null]
+}
+
+Table dw.dim_region [note: 'Région (département) : niveau supérieur de la hiérarchie géographique'] {
+  id_region smallint [pk]
+  code_region varchar(3) [not null]
+  nom_region varchar(40) [not null]
+  chef_lieu varchar(40) [not null]
+  zone_climatique varchar(4) [not null]
+}
+
+Table dw.dim_tarif [note: 'Grille tarifaire ; SCD type 2 : chaque révision de prix crée une nouvelle version'] {
+  id_tarif integer [pk]
+  code_tarif varchar(10) [not null]
+  libelle_tarif varchar(60) [not null]
+  segment varchar(15) [not null]
+  prix_kwh_hp numeric(8,2) [not null]
+  prix_kwh_hc numeric(8,2) [not null]
+  heure_debut_hc time [not null]
+  heure_fin_hc time [not null]
+  devise character(3) [not null]
+  date_effet date [not null]
+  date_debut date [not null]
+  date_fin date [not null]
+  est_courant boolean [not null]
+}
+
+Table dw.dim_meteo [note: 'Conditions météo horaires par ville'] {
+  id_meteo integer [pk]
+  ville varchar(40) [not null]
+  date_heure timestamp [not null]
+  temperature_c numeric(4,1) [not null]
+  humidite_pct smallint [not null]
+  precipitations_mm numeric(5,1) [not null]
+  categorie varchar(12) [not null]
+  tranche_temperature varchar(10)
+}
+
+Ref: dw.dim_client.id_type_client > dw.dim_type_client.id_type_client
+Ref: dw.dim_client.id_zone_adresse > dw.dim_zone.id_zone
+Ref: dw.dim_compteur.id_client > dw.dim_client.id_client
+Ref: dw.dim_zone.id_region > dw.dim_region.id_region
+Ref: dw.fait_consommation.id_client > dw.dim_client.id_client
+Ref: dw.fait_consommation.id_compteur > dw.dim_compteur.id_compteur
+Ref: dw.fait_consommation.id_date > dw.dim_date.id_date
+Ref: dw.fait_consommation.id_meteo > dw.dim_meteo.id_meteo
+Ref: dw.fait_consommation.id_tarif > dw.dim_tarif.id_tarif
+Ref: dw.fait_consommation.id_temps > dw.dim_temps.id_temps
+Ref: dw.fait_consommation.id_zone > dw.dim_zone.id_zone
+Ref: dw.fait_incidents.id_client > dw.dim_client.id_client
+Ref: dw.fait_incidents.id_compteur > dw.dim_compteur.id_compteur
+Ref: dw.fait_incidents.id_date_debut > dw.dim_date.id_date
+Ref: dw.fait_incidents.id_meteo > dw.dim_meteo.id_meteo
+Ref: dw.fait_incidents.id_temps_debut > dw.dim_temps.id_temps
+Ref: dw.fait_incidents.id_zone > dw.dim_zone.id_zone

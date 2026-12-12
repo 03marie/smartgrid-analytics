@@ -1,0 +1,33 @@
+{
+  "name": "SmartGrid Analytics",
+  "dataColors": ["#2A6FDB", "#E07B22", "#2E9E5B", "#8A4FBF", "#D64545", "#1BA3A6", "#E0A422", "#5C6B7A"],
+  "background": "#FFFFFF",
+  "foreground": "#1F2A37",
+  "tableAccent": "#2A6FDB",
+  "good": "#2E9E5B",
+  "neutral": "#E0A422",
+  "bad": "#D64545",
+  "maximum": "#2A6FDB",
+  "center": "#E9EEF5",
+  "minimum": "#FFFFFF",
+  "textClasses": {
+    "title": { "fontFace": "Segoe UI Semibold", "fontSize": 13, "color": "#1F2A37" },
+    "header": { "fontFace": "Segoe UI Semibold", "fontSize": 11, "color": "#1F2A37" },
+    "label": { "fontFace": "Segoe UI", "fontSize": 10, "color": "#3E4C59" },
+    "callout": { "fontFace": "Segoe UI Semibold", "fontSize": 26, "color": "#1F2A37" }
+  },
+  "visualStyles": {
+    "*": {
+      "*": {
+        "background": [{ "show": true, "color": { "solid": { "color": "#FFFFFF" } } }],
+        "border": [{ "show": true, "color": { "solid": { "color": "#E4E7EB" } }, "radius": 6 }],
+        "visualHeader": [{ "show": true }]
+      }
+    },
+    "page": {
+      "*": {
+        "background": [{ "color": { "solid": { "color": "#F4F6F9" } }, "transparency": 0 }]
+      }
+    }
+  }
+}

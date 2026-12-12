@@ -8,5 +8,8 @@ matplotlib>=3.8
 cassandra-driver>=3.29
 redis>=5.0
 
-# Étapes suivantes (seront ajoutées au fur et à mesure)
-# confluent-kafka, SQLAlchemy, psycopg
+# Circuit temps réel (étape 4)
+confluent-kafka>=2.4
+
+# Entrepôt et ETL (étapes 5 et 6)
+psycopg[binary]>=3.1

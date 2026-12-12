@@ -77,6 +77,7 @@ services:
     volumes:
       - cassandra_data:/var/lib/cassandra
     mem_limit: 3g
+    stop_grace_period: 2m           # laisse Cassandra vider sa mémoire sur disque avant l'arrêt
     healthcheck:
       test: ["CMD-SHELL", "cqlsh -e 'DESCRIBE KEYSPACES' > /dev/null 2>&1"]
       interval: 20s
@@ -133,6 +134,7 @@ services:
       -c max_parallel_workers_per_gather=2
       -c jit=off
     shm_size: 1g
+    stop_grace_period: 2m           # laisse PostgreSQL écrire ses données avant l'arrêt (évite une récupération au démarrage)
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
