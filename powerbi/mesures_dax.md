@@ -61,6 +61,12 @@ kWh moyen par compteur = DIVIDE ( [Consommation (kWh)], SUM ( Fait_Consommation[
 ```
 (consommation moyenne d'un compteur pendant une demi-heure : la bonne mesure pour les profils de charge)
 ```dax
+Indice de charge =
+DIVIDE ( [kWh moyen par compteur], CALCULATE ( [kWh moyen par compteur], ALL ( Dim_Temps ) ) )
+```
+(consommation d'une demi-heure rapportée à la moyenne journalière du même segment : 2 = le double de la
+moyenne ; permet de comparer sur un même graphique des segments de tailles très différentes)
+```dax
 Facteur de pointe =
 DIVIDE (
     CALCULATE ( [kWh moyen par compteur], Dim_Temps[est_pointe] = TRUE () ),
@@ -242,8 +248,8 @@ FORMAT ( [Nb compteurs à contrôler], "0" ) & " compteurs à contrôler en prio
 ```
 ```dax
 Titre Courbe =
-"Courbe de charge de " & SELECTEDVALUE ( Compteurs_Courbe[code_compteur], "plusieurs compteurs" )
-    & " - " & SELECTEDVALUE ( Compteurs_Courbe[nom_client], "" )
+"Courbe de charge de " & SELECTEDVALUE ( Compteurs_A_Controler[code_compteur], "plusieurs compteurs" )
+    & " - " & SELECTEDVALUE ( Compteurs_A_Controler[nom_client], "" )
 ```
 
 ---

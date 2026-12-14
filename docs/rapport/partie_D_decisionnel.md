@@ -112,20 +112,28 @@ moyen de détection : 9,6 jours pour une fraude, 7,9 jours pour une panne. Deux 
 (5 et 9 jours, à cheval sur deux semaines) échappent à une règle hebdomadaire. La règle temps réel
 de chute anormale (circuit Kafka) complète utilement ce dispositif. (`python sql/decisionnel/evaluer_detection.py`)
 
-**6. Performance : vues matérialisées et partitionnement (EXPLAIN ANALYZE).**
+**6. Performance : vues matérialisées et partitionnement (EXPLAIN ANALYZE).** Mesures faites sur le PC
+du projet (i5-7200U, 16 Go, SSD) :
 
-| Variante de la requête 1 | Partitions lues | Temps |
-|---|---|---|
-| Table de faits, filtre sur `dim_date.annee` | 18 / 18 | 29,8 s |
-| Table de faits, filtre direct sur `id_date` | 12 / 18 | 27,1 s |
-| Vue matérialisée `mart.conso_mois_zone` | 0 | **0,8 ms** |
+| Variante de la requête 1 | Partitions lues | Lignes agrégées | Temps |
+|---|---|---|---|
+| Table de faits, filtre sur `dim_date.annee` | 18 / 18 | 34,4 M | 123,1 s |
+| Table de faits, filtre direct sur `id_date` | 12 / 18 | 34,4 M | 125,6 s |
+| Vue matérialisée `mart.conso_mois_zone` | 0 | 408 | **0,83 ms** |
 
-La vue matérialisée rend la requête environ **35 000 fois plus rapide** : elle lit 408 lignes
-pré-agrégées au lieu de 34 millions. Le prix à payer est un rafraîchissement après chaque ETL
-(80 s pour l'ensemble des datamarts). L'élagage de partitions n'agit que si le filtre porte
-**directement** sur la clé de partition (`id_date`), et non sur un attribut de `dim_date`. Ici, il
-ne fait gagner que 10 %, car le coût est dominé par l'agrégation de 34 millions de lignes. Il est
-en revanche décisif pour une requête sur un mois, qui ne lit qu'une seule partition (6c).
+La vue matérialisée rend la requête environ **150 000 fois plus rapide** : elle lit 408 lignes
+pré-agrégées au lieu de 34 millions. Le plan montre aussi pourquoi la version sans vue est si lente :
+le tri nécessaire au `ROLLUP` déborde de la mémoire allouée (`work_mem`) et s'écrit sur disque
+(*external merge*, 1,4 Go). Le prix à payer est un rafraîchissement après chaque ETL (environ 10 min
+pour l'ensemble des datamarts sur ce PC).
+
+**Élagage de partitions.** Il n'agit que si le filtre porte **directement** sur la clé de partition
+(`id_date`), et non sur un attribut de `dim_date` : dans le premier plan, les 18 partitions sont
+parcourues, contre 12 dans le second. Ici, le gain est nul, car le coût est dominé par le tri de
+34 millions de lignes, identique dans les deux cas. En revanche, une requête sur **un seul mois ne
+lit qu'une partition** sur 18 (6c). Le partitionnement sert donc surtout aux requêtes courtes et
+aux opérations de maintenance (recharger, archiver un mois), pas aux agrégats sur toute une année :
+ceux-là relèvent des vues matérialisées.
 
 ## D.4 Datamarts (schéma `mart`)
 

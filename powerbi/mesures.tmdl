@@ -1,0 +1,239 @@
+createOrReplace
+
+	table _Mesures
+
+		measure 'Consommation (kWh)' = SUM ( Fait_Consommation[kwh] )
+			formatString: #,0
+			displayFolder: 1 Consommation
+
+		measure 'Consommation (MWh)' = DIVIDE ( [Consommation (kWh)], 1000 )
+			formatString: #,0
+			displayFolder: 1 Consommation
+
+		measure 'Consommation N-1 (MWh)' = CALCULATE ( [Consommation (MWh)], SAMEPERIODLASTYEAR ( Dim_Date[date] ) )
+			formatString: #,0
+			displayFolder: 1 Consommation
+
+		measure 'Variation N-1 %' =
+				VAR n1 = [Consommation N-1 (MWh)]
+				RETURN IF ( NOT ISBLANK ( n1 ), DIVIDE ( [Consommation (MWh)] - n1, n1 ) )
+			formatString: 0.0%
+			displayFolder: 1 Consommation
+
+		measure 'Variation N-1 % (comparable)' =
+				VAR mois = FILTER ( VALUES ( Dim_Date[annee_mois] ), NOT ISBLANK ( [Consommation N-1 (MWh)] ) )
+				VAR n  = SUMX ( mois, [Consommation (MWh)] )
+				VAR n1 = SUMX ( mois, [Consommation N-1 (MWh)] )
+				RETURN DIVIDE ( n - n1, n1 )
+			formatString: 0.0%
+			displayFolder: 1 Consommation
+
+		measure 'Part HC %' =
+				DIVIDE (
+				    CALCULATE ( [Consommation (kWh)], Dim_Temps[est_heure_pleine] = FALSE () ),
+				    [Consommation (kWh)]
+				)
+			formatString: 0.0%
+			displayFolder: 1 Consommation
+
+		measure 'kWh moyen par compteur' = DIVIDE ( [Consommation (kWh)], SUM ( Fait_Consommation[nb_mesures] ) )
+			formatString: #,0.0
+			displayFolder: 1 Consommation
+
+		measure 'Indice de charge' = DIVIDE ( [kWh moyen par compteur], CALCULATE ( [kWh moyen par compteur], ALL ( Dim_Temps ) ) )
+			formatString: #,0.00
+			displayFolder: 1 Consommation
+
+		measure 'Facteur de pointe' =
+				DIVIDE (
+				    CALCULATE ( [kWh moyen par compteur], Dim_Temps[est_pointe] = TRUE () ),
+				    [kWh moyen par compteur]
+				)
+			formatString: #,0.00
+			displayFolder: 1 Consommation
+
+		measure 'Part reconstituée %' = DIVIDE ( SUM ( Fait_Consommation[kwh_reconstitue] ), [Consommation (kWh)] )
+			formatString: 0.0%
+			displayFolder: 1 Consommation
+
+		measure 'CA estimé (M FCFA)' = DIVIDE ( SUM ( Fait_Consommation[montant_estime] ), 1000000 )
+			formatString: #,0
+			displayFolder: 2 Chiffre d'affaires
+
+		measure 'CA N-1 (M FCFA)' = CALCULATE ( [CA estimé (M FCFA)], SAMEPERIODLASTYEAR ( Dim_Date[date] ) )
+			formatString: #,0
+			displayFolder: 2 Chiffre d'affaires
+
+		measure 'Variation CA N-1 % (comparable)' =
+				VAR mois = FILTER ( VALUES ( Dim_Date[annee_mois] ), NOT ISBLANK ( [CA N-1 (M FCFA)] ) )
+				VAR n  = SUMX ( mois, [CA estimé (M FCFA)] )
+				VAR n1 = SUMX ( mois, [CA N-1 (M FCFA)] )
+				RETURN DIVIDE ( n - n1, n1 )
+			formatString: 0.0%
+			displayFolder: 2 Chiffre d'affaires
+
+		measure 'Prix moyen (FCFA/kWh)' = DIVIDE ( SUM ( Fait_Consommation[montant_estime] ), [Consommation (kWh)] )
+			formatString: #,0.0
+			displayFolder: 2 Chiffre d'affaires
+
+		measure 'Nb clients' = DISTINCTCOUNT ( Dim_Client[id_client] )
+			formatString: #,0
+			displayFolder: 3 Qualité de service
+
+		measure 'Minutes client perdues' = SUMX ( Fait_Incidents, Fait_Incidents[duree_minutes] * Fait_Incidents[nb_clients_impactes] )
+			formatString: #,0
+			displayFolder: 3 Qualité de service
+
+		measure 'SAIDI (min)' = DIVIDE ( [Minutes client perdues], [Nb clients] )
+			formatString: #,0.0
+			displayFolder: 3 Qualité de service
+
+		measure 'SAIDI (h)' = DIVIDE ( [SAIDI (min)], 60 )
+			formatString: #,0.0
+			displayFolder: 3 Qualité de service
+
+		measure 'SAIFI' = DIVIDE ( SUM ( Fait_Incidents[nb_clients_impactes] ), [Nb clients] )
+			formatString: #,0.0
+			displayFolder: 3 Qualité de service
+
+		measure 'Jours avec données' = CALCULATE ( DISTINCTCOUNT ( Fait_Consommation[id_date] ) )
+			formatString: #,0
+			displayFolder: 3 Qualité de service
+
+		measure 'SAIDI annualisé (h)' = [SAIDI (h)] * DIVIDE ( 365, [Jours avec données] )
+			formatString: #,0.0
+			displayFolder: 3 Qualité de service
+
+		measure 'SAIFI annualisé' = [SAIFI] * DIVIDE ( 365, [Jours avec données] )
+			formatString: #,0.0
+			displayFolder: 3 Qualité de service
+
+		measure 'Nb incidents' = DISTINCTCOUNT ( Fait_Incidents[id_groupe] )
+			formatString: #,0
+			displayFolder: 3 Qualité de service
+
+		measure 'Nb coupures client' = COUNTROWS ( Fait_Incidents )
+			formatString: #,0
+			displayFolder: 3 Qualité de service
+
+		measure 'Durée moyenne coupure (min)' = AVERAGE ( Fait_Incidents[duree_minutes] )
+			formatString: #,0.0
+			displayFolder: 3 Qualité de service
+
+		measure 'Part coupures sous la pluie %' =
+				DIVIDE (
+				    CALCULATE ( [Nb coupures client], Dim_Meteo[categorie] IN { "Orageux", "Pluvieux" } ),
+				    [Nb coupures client]
+				)
+			formatString: 0.0%
+			displayFolder: 3 Qualité de service
+
+		measure 'Nb compteurs actifs' =
+				CALCULATE (
+				    DISTINCTCOUNT ( Dim_Compteur[code_compteur] ),
+				    Dim_Compteur[est_courant] = TRUE (),
+				    Dim_Compteur[statut] <> "RESILIE"
+				)
+			formatString: #,0
+			displayFolder: 4 Pertes
+
+		measure 'Nb compteurs à contrôler' = COUNTROWS ( Compteurs_A_Controler )
+			formatString: #,0
+			displayFolder: 4 Pertes
+
+		measure 'Taux compteurs suspects %' = DIVIDE ( [Nb compteurs à contrôler], [Nb compteurs actifs] )
+			formatString: 0.0%
+			displayFolder: 4 Pertes
+
+		measure 'kWh courbe' = SUM ( Courbe_Charge[kwh] )
+			formatString: #,0
+			displayFolder: 4 Pertes
+
+		measure 'Tension moyenne (V)' = AVERAGE ( Courbe_Charge[tension_v] )
+			formatString: #,0.0
+			displayFolder: 4 Pertes
+
+		measure 'Couleur SAIDI' =
+				VAR v = [SAIDI annualisé (h)]
+				RETURN SWITCH ( TRUE (), ISBLANK ( v ), BLANK (), v <= 20, "#2E9E5B", v <= 30, "#E0A422", "#D64545" )
+			displayFolder: 5 Couleurs
+
+		measure 'Couleur SAIFI' =
+				VAR v = [SAIFI annualisé]
+				RETURN SWITCH ( TRUE (), ISBLANK ( v ), BLANK (), v <= 12, "#2E9E5B", v <= 18, "#E0A422", "#D64545" )
+			displayFolder: 5 Couleurs
+
+		measure 'Couleur Variation N-1' =
+				VAR v = [Variation N-1 % (comparable)]
+				RETURN SWITCH ( TRUE (), ISBLANK ( v ), BLANK (),
+				    v >= 0.02 && v <= 0.08, "#2E9E5B",
+				    v >= 0 && v <= 0.12, "#E0A422",
+				    "#D64545" )
+			displayFolder: 5 Couleurs
+
+		measure 'Couleur Part HC' =
+				VAR v = [Part HC %]
+				RETURN SWITCH ( TRUE (), ISBLANK ( v ), BLANK (), v >= 0.20, "#2E9E5B", v >= 0.15, "#E0A422", "#D64545" )
+			displayFolder: 5 Couleurs
+
+		measure 'Couleur Facteur de pointe' =
+				VAR v = [Facteur de pointe]
+				RETURN SWITCH ( TRUE (), ISBLANK ( v ), BLANK (), v <= 1.10, "#2E9E5B", v <= 1.20, "#E0A422", "#D64545" )
+			displayFolder: 5 Couleurs
+
+		measure 'Couleur Taux suspects' =
+				VAR v = [Taux compteurs suspects %]
+				RETURN SWITCH ( TRUE (), ISBLANK ( v ), BLANK (), v < 0.005, "#2E9E5B", v < 0.01, "#E0A422", "#D64545" )
+			displayFolder: 5 Couleurs
+
+		measure 'Titre Consommation' =
+				VAR v = [Variation N-1 % (comparable)]
+				RETURN
+				    IF ( ISBLANK ( v ),
+				        "Consommation : " & FORMAT ( [Consommation (MWh)], "#,0" ) & " MWh",
+				        "La consommation " & IF ( v >= 0, "progresse de ", "recule de " )
+				            & FORMAT ( ABS ( v ), "0.0 %" ) & " sur un an (à périmètre comparable)" )
+			displayFolder: 6 Titres
+
+		measure 'Titre CA' = "Chiffre d'affaires estimé : " & FORMAT ( [CA estimé (M FCFA)], "#,0" ) & " millions de FCFA"
+			displayFolder: 6 Titres
+
+		measure 'Titre Pointe ménages' =
+				VAR r = CALCULATE ( [Facteur de pointe], Dim_TypeClient[code_segment] = "MENAGE" )
+				RETURN "À la pointe du soir, un ménage consomme " & FORMAT ( r, "0.0" ) & " fois sa moyenne"
+			displayFolder: 6 Titres
+
+		measure 'Titre Heures creuses' = "Seulement " & FORMAT ( [Part HC %], "0 %" ) & " de la consommation en heures creuses (objectif : 20 %)"
+			displayFolder: 6 Titres
+
+		measure 'Titre Zones fragiles' =
+				VAR top6 = TOPN ( 6, ALL ( Dim_Zone[quartier] ), [Minutes client perdues] )
+				VAR part = DIVIDE (
+				    CALCULATE ( [Minutes client perdues], top6 ),
+				    CALCULATE ( [Minutes client perdues], ALL ( Dim_Zone ) ) )
+				RETURN "6 quartiers sur 34 concentrent " & FORMAT ( part, "0 %" ) & " des minutes de coupure"
+			displayFolder: 6 Titres
+
+		measure 'Titre SAIDI' = "Chaque client a perdu en moyenne " & FORMAT ( [SAIDI (h)], "0.0" ) & " h de courant sur la période"
+			displayFolder: 6 Titres
+
+		measure 'Titre Pertes' =
+				FORMAT ( [Nb compteurs à contrôler], "0" ) & " compteurs à contrôler en priorité ("
+				    & FORMAT ( [Taux compteurs suspects %], "0.0 %" ) & " du parc)"
+			displayFolder: 6 Titres
+
+		measure 'Titre Courbe' =
+				"Courbe de charge de " & SELECTEDVALUE ( Compteurs_A_Controler[code_compteur], "plusieurs compteurs" )
+				    & " - " & SELECTEDVALUE ( Compteurs_A_Controler[nom_client], "" )
+			displayFolder: 6 Titres
+
+		column Colonne
+			dataType: string
+			isHidden
+			isNameInferred
+			sourceColumn: [Colonne]
+			summarizeBy: none
+
+		partition _Mesures = calculated
+			mode: import
+			source = ROW ( "Colonne", "x" )

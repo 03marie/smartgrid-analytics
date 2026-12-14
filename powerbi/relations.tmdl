@@ -1,0 +1,73 @@
+createOrReplace
+
+	relationship rel_01_Dim_Zone_id_region
+		fromColumn: Dim_Zone.id_region
+		toColumn: Dim_Region.id_region
+
+	relationship rel_02_Fait_Consommation_id_zone
+		fromColumn: Fait_Consommation.id_zone
+		toColumn: Dim_Zone.id_zone
+
+	relationship rel_03_Dim_Client_id_zone_adresse
+		fromColumn: Dim_Client.id_zone_adresse
+		toColumn: Dim_Zone.id_zone
+
+	relationship rel_04_Compteurs_A_Controler_id_zone
+		fromColumn: Compteurs_A_Controler.id_zone
+		toColumn: Dim_Zone.id_zone
+
+	relationship rel_05_Fait_Consommation_id_type_client
+		fromColumn: Fait_Consommation.id_type_client
+		toColumn: Dim_TypeClient.id_type_client
+
+	relationship rel_06_Dim_Client_id_type_client
+		fromColumn: Dim_Client.id_type_client
+		toColumn: Dim_TypeClient.id_type_client
+
+	relationship rel_07_Compteurs_A_Controler_id_type_client
+		fromColumn: Compteurs_A_Controler.id_type_client
+		toColumn: Dim_TypeClient.id_type_client
+
+	relationship rel_08_Dim_Compteur_id_client
+		fromColumn: Dim_Compteur.id_client
+		toColumn: Dim_Client.id_client
+
+	relationship rel_09_Fait_Incidents_id_compteur
+		fromColumn: Fait_Incidents.id_compteur
+		toColumn: Dim_Compteur.id_compteur
+
+	relationship rel_10_Fait_Consommation_id_date
+		fromColumn: Fait_Consommation.id_date
+		toColumn: Dim_Date.id_date
+
+	relationship rel_11_Fait_Incidents_id_date_debut
+		fromColumn: Fait_Incidents.id_date_debut
+		toColumn: Dim_Date.id_date
+
+	relationship rel_12_Courbe_Charge_id_date
+		fromColumn: Courbe_Charge.id_date
+		toColumn: Dim_Date.id_date
+
+	relationship rel_13_Fait_Consommation_id_temps
+		fromColumn: Fait_Consommation.id_temps
+		toColumn: Dim_Temps.id_temps
+
+	relationship rel_14_Fait_Incidents_id_temps_debut
+		fromColumn: Fait_Incidents.id_temps_debut
+		toColumn: Dim_Temps.id_temps
+
+	relationship rel_15_Courbe_Charge_id_temps
+		fromColumn: Courbe_Charge.id_temps
+		toColumn: Dim_Temps.id_temps
+
+	relationship rel_16_Fait_Incidents_id_meteo
+		fromColumn: Fait_Incidents.id_meteo
+		toColumn: Dim_Meteo.id_meteo
+
+	relationship rel_17_Courbe_Charge_code_compteur
+		fromColumn: Courbe_Charge.code_compteur
+		toColumn: Compteurs_A_Controler.code_compteur
+
+	relationship rel_18_Courbe_Charge_code_compteur
+		fromColumn: Courbe_Charge.code_compteur
+		toColumn: Compteurs_Courbe.code_compteur
