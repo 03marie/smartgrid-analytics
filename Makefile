@@ -1,7 +1,7 @@
 # Raccourcis du projet. Taper `make` pour voir la liste.
 SHELL := /bin/bash
 .DEFAULT_GOAL := aide
-.PHONY: aide demarrer outils arreter verifier journaux etat reinitialiser donnees echantillon \
+.PHONY: captures-cassandra cassandra-insertions aide demarrer outils arreter verifier journaux etat reinitialiser donnees echantillon \
         cassandra-schema cassandra-test cassandra-charger cassandra-requetes cqlsh redis-reconstruire redis-demo redis-cli \
         temps-reel temps-reel-panne alertes-lister alertes-acquitter \
         entrepot-creer entrepot-scd2-demo entrepot-doc psql \
@@ -49,6 +49,12 @@ cassandra-test:  ## Charge référentiels, événements et UN mois de mesures (2
 
 cassandra-charger:  ## Charge tout l'historique (reprend où il s'était arrêté)
 	python -m nosql.charger_cassandra --tout
+
+cassandra-insertions:  ## Script CQL d'insertion (compteur de démonstration) et requêtes Q1 à Q4
+	docker exec -i sg-cassandra cqlsh < nosql/cassandra/insertions_exemples.cql
+
+captures-cassandra:  ## Exécute Q1 à Q4 et enregistre les résultats en images (docs/captures/)
+	python -m nosql.captures_cassandra
 
 cassandra-requetes:  ## Prépare puis exécute les requêtes Q1 à Q4
 	python -m nosql.preparer_requetes

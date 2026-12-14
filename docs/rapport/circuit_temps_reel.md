@@ -1,8 +1,4 @@
-# Circuit temps réel : Kafka, moteur de règles, alertes (brouillon de la section du rapport)
-
-> Brouillon à relire et à s'approprier. Les chiffres viennent des tests sur les données simulées ;
-> remplacez-les par ceux de votre exécution (`data/logs/bilan_temps_reel.json`). **[CAPTURE]** marque
-> les emplacements des captures.
+# Circuit temps réel : Kafka, moteur de règles, alertes (documentation technique)
 
 ## T.1 Pourquoi un circuit séparé du décisionnel
 
@@ -95,7 +91,7 @@ Rejeu du 6 août 2025, de 6 h à 18 h (12 h simulées en 2 min 22 s sur un i5-72
 - 4 incidents collectifs (Fidjrossè 12 h 10, Akassato 12 h 22, Ouando 12 h 28, Jéricho 16 h 27),
   signalés chacun par **une seule** alerte ÉLEVÉE au 20ᵉ compteur coupé ;
 - 20 alertes envoyées (12 surconsommations, 4 coupures collectives, 4 compteurs silencieux), dont
-  9 avec un SMS simulé. **[CAPTURE]** du tableau de bord texte et des alertes colorées.
+  9 avec un SMS simulé.
 
 **Kafka comme tampon.** Le moteur (environ 350 messages par seconde) était un peu plus lent que le
 simulateur. Jusqu'à **5 700 messages** ont attendu dans Kafka (retard ou *lag*), puis ce retard a été

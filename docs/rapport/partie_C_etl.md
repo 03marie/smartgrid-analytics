@@ -1,7 +1,4 @@
-# Partie C : processus ETL (brouillon de la section du rapport)
-
-> Brouillon à relire et à s'approprier. Rapport qualité généré : `docs/qualite/rapport_qualite.md`.
-> **[CAPTURE]** marque les emplacements des captures.
+# Partie C : processus ETL (documentation technique)
 
 ## C.1 Vue d'ensemble
 
@@ -88,7 +85,7 @@ un contrôle est en ERREUR est marqué ECHEC : il sera rechargé au prochain pas
 Neuf contrôles sont calculés à chaque lot (`etl.controle_qualite`) : volume source → cible, mesures
 valides chargées, **somme de contrôle des kWh**, taux de valeurs manquantes, taux de valeurs
 aberrantes, doublons, compteurs inconnus, incidents source → cible et montant estimé. Le **rapport
-qualité** est régénéré automatiquement à la fin de chaque exécution. **[CAPTURE]**
+qualité** est régénéré automatiquement à la fin de chaque exécution.
 
 Exemple de résultat (mars 2025) :
 

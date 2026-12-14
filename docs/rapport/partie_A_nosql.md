@@ -1,8 +1,4 @@
-# Partie A : bases NoSQL (brouillon de la section du rapport)
-
-> Brouillon à relire et à s'approprier. Les chiffres viennent du jeu de données simulé
-> (2 000 compteurs, juillet 2024 à décembre 2025). Les captures d'écran restent à insérer
-> aux emplacements marqués **[CAPTURE]**.
+# Partie A : bases NoSQL (documentation technique)
 
 ## A.1 Rôle des deux bases dans l'architecture
 
@@ -52,7 +48,7 @@ journée » lit alors **une seule partition**, déjà triée par horodatage. La 
 stratégie de compaction *TimeWindowCompactionStrategy*, adaptée aux séries temporelles écrites une
 fois et jamais modifiées.
 
-**[CAPTURE]** Q1 pour le ménage CPT-000244 (Akpakpa) le 4 décembre 2025 : une coupure de 17 h 15 à
+ Q1 pour le ménage CPT-000244 (Akpakpa) le 4 décembre 2025 : une coupure de 17 h 15 à
 20 h 10 fait tomber la tension à 0 V en pleine pointe du soir. La demi-heure de 17 h 00 n'est
 coupée qu'en partie : sa consommation baisse, mais la tension mesurée reste normale. C'est une
 limite du pas de 30 minutes.
@@ -91,7 +87,7 @@ zone en incident collectif). C'est la source de `Fait_Incidents` dans l'entrepô
 est refusée par Cassandra (« Cannot execute this query as it might involve data filtering… use
 ALLOW FILTERING »), car la clé de partition est incomplète. Pour y répondre, il faudrait parcourir
 toutes les partitions du cluster. `ALLOW FILTERING` forcerait ce parcours : acceptable en test,
-jamais en production. **[CAPTURE]** du message d'erreur.
+jamais en production.
 
 ## A.4 Choix techniques transverses
 
@@ -143,7 +139,7 @@ second semestre 2025 (6 août 2025, 12 h 30), reconstruit en 8,6 secondes :
 - 28 alertes de surconsommation encore actives, chacune avec son TTL restant ;
 - le top 10 des consommateurs du jour, mené par deux sites industriels (677 et 648 kWh à midi).
 
-L'ensemble occupe **2,2 Mo** de mémoire Redis, pour une limite fixée à 384 Mo. **[CAPTURE]**
+L'ensemble occupe **2,2 Mo** de mémoire Redis, pour une limite fixée à 384 Mo.
 
 Une première tentative a échoué avec « Coordinator node overloaded » : le script envoyait
 2 000 lectures simultanées au nœud unique. Il limite désormais le nombre de lectures en vol

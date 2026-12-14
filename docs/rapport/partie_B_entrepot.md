@@ -1,8 +1,4 @@
-# Partie B : entrepôt de données (brouillon de la section du rapport)
-
-> Brouillon à relire et à s'approprier. Schéma : `docs/modele/modele_entrepot.png`.
-> Dictionnaire de données complet : `docs/modele/dictionnaire_donnees.md`. **[CAPTURE]** marque
-> les emplacements des captures.
+# Partie B : entrepôt de données (documentation technique)
 
 ## B.1 Pourquoi un entrepôt en plus de Cassandra
 
@@ -64,7 +60,7 @@ appliquent un changement : elles ferment l'ancienne version et créent la nouvel
 idempotentes, car rejouer le même état ne crée pas de version. Les attributs non suivis (modèle,
 puissance) sont simplement corrigés (type 1).
 
-Démonstration (`sql/entrepot/tests_scd2.sql`) **[CAPTURE]** :
+Démonstration (`sql/entrepot/tests_scd2.sql`) :
 
 | id | Compteur | Statut | Début | Fin | Courant |
 |---|---|---|---|---|---|

@@ -12,6 +12,19 @@ Données : **option B (simulées)**. 2 000 compteurs répartis entre Cotonou, Ab
 Porto-Novo et Parakou, avec une mesure toutes les 30 minutes de **juillet 2024 à décembre 2025**
 (18 mois, pour pouvoir comparer le second semestre 2025 au second semestre 2024 : N / N-1).
 
+## Livrables
+
+| Livrable | Fichier |
+|---|---|
+| Rapport de projet (16 pages + annexe, questions de réflexion incluses) | [`docs/livrables/Rapport_SmartGrid_Analytics.pdf`](docs/livrables/Rapport_SmartGrid_Analytics.pdf) (et `.docx`) |
+| Note de synthèse pour le directeur général | [`docs/livrables/Note_synthese_DG_SmartGrid.pdf`](docs/livrables/Note_synthese_DG_SmartGrid.pdf) (et `.docx`) |
+| Fiches des indicateurs (KPI) | [`docs/livrables/Fiches_KPI.md`](docs/livrables/Fiches_KPI.md) |
+| Fichier Power BI | [`powerbi/smartgrid.pbix`](powerbi/smartgrid.pbix) |
+| Scripts CQL (création, insertion, requêtes Q1 à Q4) et Redis | `nosql/cassandra/`, `nosql/redis/` |
+| DDL de l'entrepôt, ETL, requêtes OLAP | `sql/`, `etl/` |
+
+Réalisé par **DAKO Ulrich** et **SOMALON Marie-Grégory**, Master 2 Data Science, IMSP, 2026-2027.
+
 ## Avancement
 
 | Étape | Dossier | État |
@@ -23,8 +36,8 @@ Porto-Novo et Parakou, avec une mesure toutes les 30 minutes de **juillet 2024 �
 | 5. Partie B : entrepôt PostgreSQL (DDL, SCD2, partitions) | `sql/entrepot/`, `docs/modele/` | ✅ fait |
 | 6. Partie C : ETL incrémental et contrôle qualité | `etl/`, `sql/etl/` | ✅ fait |
 | 7. Partie D : besoins, KPI, OLAP, datamarts | `sql/decisionnel/` | ✅ fait |
-| 8. Power BI : kit, mesures DAX, thème, maquettes | `powerbi/` | ✅ prêt (à construire sous Windows) |
-| 9. Note de synthèse, rapport final | `docs/` | à venir |
+| 8. Power BI : modèle, 45 mesures DAX, 4 pages + page de descente | `powerbi/smartgrid.pbix` | ✅ fait |
+| 9. Rapport final, note de synthèse, fiches KPI | `docs/livrables/` | ✅ fait |
 
 ## Démarrage rapide (Linux)
 
@@ -56,6 +69,8 @@ make              # liste de toutes les commandes
 ```bash
 make cassandra-test         # schéma + référentiels + événements + janvier 2025 (≈ 2 min)
 make cassandra-charger      # les 18 mois (reprend là où il s'est arrêté)
+make cassandra-insertions   # script CQL d'insertion (exemples) puis Q1 à Q4
+make captures-cassandra     # résultats de Q1 à Q4 enregistrés en images (docs/captures/)
 make cassandra-requetes     # Q1 à Q4 avec des valeurs choisies dans vos données
 make redis-reconstruire     # état courant Redis reconstruit depuis Cassandra
 make redis-demo             # démonstration commentée des structures Redis

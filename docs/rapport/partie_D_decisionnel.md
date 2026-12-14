@@ -1,8 +1,4 @@
-# Partie D : informatique décisionnelle (brouillon de la section du rapport)
-
-> Brouillon à relire et à s'approprier. Chiffres calculés sur l'entrepôt (`mart.kpi_mois`,
-> `sql/decisionnel/02_requetes_olap.sql`). Les objectifs et les seuils sont des **hypothèses du
-> projet**, à faire valider par la direction. **[CAPTURE]** marque les emplacements des captures.
+# Partie D : informatique décisionnelle (documentation technique)
 
 Démarche suivie : besoins → indicateurs → modèle sémantique → analyse → restitution → décision.
 
@@ -72,7 +68,7 @@ Valeurs observées sur 2025 (mois de juillet à décembre comparés à 2024 pour
 
 ## D.3 Analyse OLAP en SQL : résultats et lecture métier
 
-Fichier : `sql/decisionnel/02_requetes_olap.sql` (`make olap`). **[CAPTURE]** de chaque résultat.
+Fichier : `sql/decisionnel/02_requetes_olap.sql` (`make olap`).
 
 **1. ROLLUP région → zone → mois (2025).** Le Littoral consomme le plus (5 769 MWh, 39 % du total),
 devant l'Atlantique (3 659), l'Ouémé (3 185) et le Borgou (2 114). Le total général est de
@@ -179,4 +175,3 @@ méritent d'être expliqués :
 | Tactique | Technique | 6 quartiers sur 34 concentrent 41 % des minutes de coupure ; les coupures suivent les pluies |
 | Opérationnel | Contrôle des pertes | 58 compteurs à contrôler, avec une descente vers la courbe de charge de chacun |
 
-**[CAPTURE]** de chaque page.
